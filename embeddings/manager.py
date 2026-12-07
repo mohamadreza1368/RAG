@@ -50,7 +50,9 @@ class EmbeddingManager:
 
         local_model_path = Path(__file__).resolve().parent.parent / "models" / "embeddinggemma-2"
         target_model = self.model_name
-        if (local_model_path / "model.safetensors").exists():
+        # مسیر محلی فقط برای همان مدلی جایگزین می‌شود که برای آن دانلود شده است؛
+        # در غیر این صورت، پیکربندی هر مدل دیگری به‌طور خاموش وزن‌های محلی را بارگذاری می‌کرد.
+        if self.model_name == "google/embeddinggemma-2" and (local_model_path / "model.safetensors").exists():
             target_model = str(local_model_path.resolve())
             logger.info("Using local model directory: %s", target_model)
 
@@ -67,6 +69,13 @@ class EmbeddingManager:
             else:
                 model_kwargs["dtype"] = torch.bfloat16
 
+            if self.model_name == "google/embeddinggemma-2":
+                logger.warning(
+                    "trust_remote_code=True فعال است: کد Python همراه دایرکتوری مدل اجرا می‌شود. "
+                    "فقط از صحت منبع مدل (google/embeddinggemma-2) اطمینان حاصل کنید. "
+                    "اگر نسخه sentence-transformers شما معماری EmbeddingGemma را بومی پشتیبانی کند "
+                    "(>=3.2)، این پرچم را حذف کنید."
+                )
             self.model = SentenceTransformer(
                 target_model,
                 device=self.device,

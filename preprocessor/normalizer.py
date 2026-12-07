@@ -58,6 +58,25 @@ PERSIAN_TO_LATIN_DIGITS.update({
     "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9"
 })
 
+# نگاشت ارقام به حروف برای استخراج شماره مواد نوشته‌شده با حروف
+# (بسیاری از اسناد سایت سازمان بورس با «ماده یک» یا «ماده بیست و یک» شماره‌گذاری شده‌اند)
+PERSIAN_ORDINAL_TO_NUMBER = {
+    "یک": 1, "یکم": 1,
+    "دو": 2, "دوم": 2,
+    "سه": 3, "سوم": 3,
+    "چهار": 4, "چهارم": 4,
+    "پنج": 5, "پنجم": 5,
+    "شش": 6, "ششم": 6, "شیش": 6,
+    "هفت": 7, "هفتم": 7,
+    "هشت": 8, "هشتم": 8,
+    "نه": 9, "نهم": 9,
+    "ده": 10, "دهم": 10,
+    "یازده": 11, "دوازده": 12, "سیزده": 13, "چهارده": 14, "پانزده": 15,
+    "شانزده": 16, "هفده": 17, "هجده": 18, "نوزده": 19,
+    "بیست": 20, "سی": 30, "چهل": 40, "پنجاه": 50,
+    "شصت": 60, "هفتاد": 70, "هشتاد": 80, "نود": 90, "صد": 100,
+}
+
 # علائم حرکت و اعراب عربی
 HARAKAT_PATTERN = re.compile(r"[\u064B-\u0652\u0656-\u065F\u0670]")
 
@@ -147,20 +166,47 @@ def normalize_persian_text(
     return text.strip()
 
 
+def _word_to_ordinal_number(text: str) -> Optional[int]:
+    """
+    تبدیل شماره‌ی ترتیبی نوشته‌شده با حروف فارسی به عدد لاتین
+    پشتیبانی از ترکیب‌هایی مانند «بیست و یک»
+    """
+    if not text:
+        return None
+    cleaned = text.strip().strip("‌ .،،;؛:")
+    parts = [w.strip() for w in re.split(r"\s+و\s+", cleaned)]
+    total = 0
+    matched_any = False
+    for word in parts:
+        number = PERSIAN_ORDINAL_TO_NUMBER.get(word)
+        if number is not None:
+            total += number
+            matched_any = True
+    return total if matched_any else None
+
+
 def extract_numeric_article(title: str) -> Optional[str]:
     """
-    استخراج شماره ترتیبی ماده، بخش یا تبصره از عنوان آن (مانند 'ماده 12' -> '12')
+    استخراج شماره ترتیبی ماده، بخش یا تبصره از عنوان آن
+    (مانند 'ماده 12' -> '12' یا 'ماده یک' -> '1')
     """
     if not title:
         return None
 
-    # ارقام فارسی یا لاتین
+    # ۱. ارقام فارسی یا لاتین
     match = re.search(r"(\d+|[\u06F0-\u06F9]+)", title)
     if match:
         raw_num = match.group(1)
         # تبدیل به عدد لاتین استاندارد برای ایندکس و تطبیق
         latin_num = "".join(PERSIAN_TO_LATIN_DIGITS.get(c, c) for c in raw_num)
         return latin_num
+
+    # ۲. ارقام نوشته‌شده با حروف (مانند «ماده یک»، «ماده بیست و یک»)
+    word_match = re.search(r"(ماده|بند|تبصره|بخش|فصل)\s+([^\d\s][^\n]*?)\s*$", title.strip())
+    if word_match:
+        number = _word_to_ordinal_number(word_match.group(2))
+        if number is not None:
+            return str(number)
 
     return None
 

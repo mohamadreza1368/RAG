@@ -183,7 +183,7 @@ class HybridRetriever:
         # ۱. نرمال‌سازی امتیازهای Dense (Min-Max)
         dense_scores = [r.get("score", 0.0) for r in dense_results] or [0.0]
         min_d, max_d = min(dense_scores), max(dense_scores)
-        denom_d = (max_d - min_d) if (max_d - min_d) > 1e-6 else 1.0
+        range_d = max_d - min_d
 
         dense_map = {}
         items_by_id = {}
@@ -191,12 +191,15 @@ class HybridRetriever:
             cid = r["chunk_id"]
             items_by_id[cid] = r
             raw_s = float(r.get("score", 0.0))
-            dense_map[cid] = (raw_s - min_d) / denom_d
+            # حالت یکتا/فلات (تک‌نامزد یا همه امتیازهای برابر): min-max بی‌اطلاعات است.
+            # قبلاً مخرجِ ۱.۰ باعث می‌شد نامزد یکتا ۰.۰ بگیرد (تنبیه نامزد برتر)؛
+            # حالا ۱.۰ داده می‌شود تا کانال بی‌رقابت، رتبه را از دست ندهد.
+            dense_map[cid] = (raw_s - min_d) / range_d if range_d > 1e-6 else 1.0
 
         # ۲. نرمال‌سازی امتیازهای BM25 (Min-Max)
         bm25_scores = [r.get("score", 0.0) for r in bm25_results] or [0.0]
         min_b, max_b = min(bm25_scores), max(bm25_scores)
-        denom_b = (max_b - min_b) if (max_b - min_b) > 1e-6 else 1.0
+        range_b = max_b - min_b
 
         bm25_map = {}
         for r in bm25_results:
@@ -204,7 +207,8 @@ class HybridRetriever:
             if cid not in items_by_id:
                 items_by_id[cid] = r
             raw_s = float(r.get("score", 0.0))
-            bm25_map[cid] = (raw_s - min_b) / denom_b
+            # همان رفتار حالت یکتا/فلات که برای کانال dense اعمال شد.
+            bm25_map[cid] = (raw_s - min_b) / range_b if range_b > 1e-6 else 1.0
 
         # ۳. ادغام خطی با ضریب alpha
         combined_scores = {}

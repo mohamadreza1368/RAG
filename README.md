@@ -14,6 +14,7 @@
 4. [رابط کاربری و چت‌بات یکپارچه (Web Chatbot UI)](#-۴-رابط-کاربری-و-چت‌بات-یکپارچه-web-chatbot-ui)
 5. [راهنمای راه‌اندازی و اجرا](#-۵-راهنمای-راه‌اندازی-و-اجرا)
 6. [راهنمای توسعه‌دهندگان: نحوه اتصال RAG جدید](#-۶-راهنمای-توسعه‌دهندگان-نحوه-اتصال-rag-جدید)
+7. [ارزیابی و سنجش کیفیت بازیابی (تولید سوال مرجع)](#-۷-ارزیابی-و-سنجش-کیفیت-بازیابی-تولید-سوال-مرجع)
 
 ---
 
@@ -219,3 +220,56 @@ rag_registry.register(fin_engine)
 ```
 
 **تمام!** موتور جدید بلافاصله در وب‌سرویس `/api/v1/rag/engines`، هسته چت‌بات و واسط کاربری فعال و در دسترس خواهد بود.
+
+---
+
+## 🧪 ۷. ارزیابی و سنجش کیفیت بازیابی (تولید سوال مرجع)
+
+پیاده‌سازی **فاز ۶ و بخش ۱۹** سند معماری: ساخت مجموعه سؤال و پاسخ مرجع (۱۰ دسته سؤالی §19) و سنجش معیارهای Recall@k، MRR و nDCG روی موتور بازیابی خط تولید.
+
+### ساختار ماژول
+
+| فایل | نقش |
+|---|---|
+| `evaluation/models.py` | مدل `EvalQuestion` (سؤال، دسته، برچسب‌های طلایی، وضعیت بازبینی) |
+| `evaluation/dataset.py` | مخزن JSONL سؤالات (`data/evaluation/questions.jsonl`) با نوشتن اتمیک و حذف تکراری |
+| `evaluation/question_generator.py` | تولید پیش‌نویس سوال از چانک‌ها با کمک LLM + ورود سؤالات واقعی از لاگ بازخورد |
+| `evaluation/review.py` | گردش کار بازبینی انسانی (approve/reject/edit) |
+| `evaluation/metrics.py` | متریک‌های Recall@k، Precision@k، MRR، nDCG |
+| `evaluation/runner.py` | اجرای سؤالات روی بازیابی، گزارش JSON و مقایسه با گزارش قبلی |
+| `run_evaluation.py` | CLI یکپارچه |
+
+### جریان کار
+
+```bash
+# ۱) تولید پیش‌نویس سوال از اسناد (نیازمند سرویس LLM — همان vLLM/Ollama پیکربندی‌شده)
+python run_evaluation.py generate --max-docs 20 --per-doc 3
+python run_evaluation.py generate --rule-id 91 119 --categories article,conceptual --dry-run  # فقط نمایش برنامه
+
+# ۲) ورود سؤالات واقعی کاربران از لاگ بازخورد وب‌اپ (اختیاری)
+python run_evaluation.py import-feedback --db web/chatbot.db --limit 50
+
+# ۳) بازبینی انسانی — هیچ سؤالی بدون این مرحله وارد مجموعه طلایی نمی‌شود
+python run_evaluation.py review                      # فهرست سؤالات منتظر
+python run_evaluation.py review --id eq_xxxx --approve --reviewer نام-کارشناس
+python run_evaluation.py review --id eq_xxxx --reject --reviewer نام --notes "سؤال مبهم"
+
+# ۴) افزودن دستی سؤالات کارشناسی (به‌ویژه دسته‌های تعارض/رابطه/عدم کفایت)
+python run_evaluation.py add --question "ماده ۴ چه شرایطی دارد؟" --category article --doc-ids 91 --articles 4
+
+# ۵) اجرای ارزیابی روی مجموعه طلایی (نیازمند شاخص‌های run_indexer.py)
+python run_evaluation.py run --mode hybrid_weighted
+python run_evaluation.py run --compare-to data/evaluation/reports/eval_قبلی.json   # دروازه‌ی رگرسیون (§20)
+python run_evaluation.py run --judge                # داوری LLM برای صحت پاسخ (اختیاری)
+
+# آمار و خروجی
+python run_evaluation.py stats
+python run_evaluation.py export --format csv --out data/evaluation/review_sheet.csv
+```
+
+### نکات مهم
+
+- **دسته‌های قابل تولید خودکار:** جست‌وجوی سند، ماده‌ای، مفهومی، پیوست، اصلاحیه، نسخ و زمانی. دسته‌های *رابطه‌ای، تعارض و عدم کفایت* عملاً نگارش انسانی یا استخراج از لاگ واقعی را می‌طلبند (`add` / `import-feedback`).
+- **پایداری برچسب‌ها:** تطبیق نتایج با برچسب طلایی دو مسیره است — `chunk_id` یا ترکیب `سند+ماده` — بنابراین با تغییر چانکینگ (re-index) برچسب‌های سند/ماده معتبر می‌مانند.
+- **گزارش‌ها** در `data/evaluation/reports/` ذخیره می‌شوند و `--compare-to` افت معیارها را به‌عنوان دروازه‌ی رگرسیون گزارش می‌کند (هر تغییر Parser/Chunker/Prompt طبق §20 باید روی مجموعه طلایی اجرا شود).
+- تست‌ها: `python tests/test_evaluation.py` (۱۳ تست: متریک‌ها، دیتاست، بازبینی، تجزیه خروجی LLM، runner با بازیابی ساختگی).

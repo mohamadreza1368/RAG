@@ -23,6 +23,12 @@ class CrawlerConfig(BaseModel):
     bind_physical_ip: bool = True
     manual_source_ip: str | None = None
 
+    # اعتبارسنجی گواهی SSL (CWE-295): پیش‌فرض فعال است تا جلوی MITM گرفته شود.
+    # برای گواهی داخلی/خودامضا، ca_bundle را به فایل PEM گواهی CA مورد اعتماد اشاره دهید؛
+    # verify_ssl=False فقط در صورت آگاهی کامل از ریسک و در محیط کنترل‌شده مجاز است.
+    verify_ssl: bool = True
+    ca_bundle: str | None = None
+
     # هدرهای درخواست
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

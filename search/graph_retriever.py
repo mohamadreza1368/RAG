@@ -107,12 +107,15 @@ class GraphAugmentedRetriever:
             art_str = f"ماده {art}" if art else (chunk.get("paragraph_number") or chunk.get("chunk_type") or "متن مقرره")
             sec_path = chunk.get("section_path")
             sec_str = " > ".join(sec_path) if isinstance(sec_path, list) else str(sec_path or "")
-            status = chunk.get("status") or "معتبر"
+            # وضعیت سند فقط وقتی نمایش داده می‌شود که واقعاً در چانک موجود باشد؛
+            # فیلد ناموجود نباید به «معتبر» حدس زده شود (الزام سند طراحی: وضعیت را حدس نزن).
+            status = chunk.get("status")
             text_body = chunk.get("contextual_content") or chunk.get("content") or chunk.get("full_text") or ""
 
-            block_lines = [
-                f"--- [مستند شماره {i}: {title} | {art_str} (وضعیت: {status})] ---"
-            ]
+            header = f"--- [مستند شماره {i}: {title} | {art_str}"
+            if status:
+                header += f" (وضعیت: {status})"
+            block_lines = [header + "] ---"]
             if sec_str:
                 block_lines.append(f"موقعیت سندی: {sec_str}")
             block_lines.append(f"متن رسمی مقرره:\n{text_body}")

@@ -25,9 +25,6 @@ from .models import (
     CompleteDocumentPackage,
 )
 
-# غیرفعال‌سازی هشدارهای مربوط به گواهی SSL داخلی
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 logger = logging.getLogger("regulatory_crawler")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
@@ -52,7 +49,17 @@ class SeoRuleClient:
     def __init__(self, cfg: Optional[CrawlerConfig] = None):
         self.cfg = cfg or config
         self.session = requests.Session()
-        self.session.verify = False
+        if self.cfg.ca_bundle:
+            self.session.verify = self.cfg.ca_bundle
+        elif self.cfg.verify_ssl:
+            self.session.verify = True
+        else:
+            self.session.verify = False
+            logger.warning(
+                "اعتبارسنجی گواهی SSL غیرفعال است (verify_ssl=False): "
+                "اتصال در برابر حملات MITM محافظت نمی‌شود؛ فقط در محیط کنترل‌شده استفاده کنید."
+            )
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
         # تنظیم هدرهای استاندارد مرورگر
         self.session.headers.update({
